@@ -1,0 +1,124 @@
+WHITE PAPER
+
+EvoBTC: Proof of Participation with Bonded Validators
+
+EvoBTC is an open source protocol specification for a modern successor to Bitcoin. It aims to preserve scarce, independent digital money without industrial energy consumption. The design also eliminates slow settlement times and vulnerability to future quantum computers.
+
+This document serves as a working request for feedback from developers, cryptographers, and node operators. There is no token sale, no premine, and no scheduled launch date for the network. The protocol reuses established cryptographic and networking primitives wherever possible. This allows reviewers to focus directly on the core consensus mechanics and open questions.
+
+Bitcoin successfully proved that decentralized money can operate without banks or governments. However, five structural constraints that were acceptable in 2009 now limit its daily utility.
+
+Energy Consumption
+Mining farms currently compete with entire nations for electrical power. EvoBTC removes the hashing race so standard laptops can easily run network nodes.
+
+Transaction Latency
+Congested mempools frequently cause long confirmation waits and high transaction fees. EvoBTC solves this using two second blocks paired with two thirds committee finality.
+
+Capital Centralization
+Industrial pools and massive hardware scale lock smaller users out of participation. EvoBTC uses a capped, randomly rotating validator set with diminishing returns on capital.
+
+Quantum Vulnerability
+Elliptic curve signatures face severe future decryption risks from quantum computing. EvoBTC protects users by implementing post quantum NIST standardized signatures from Block 0.
+
+Mining Concentration
+A handful of industrial pools dominate global block production today. EvoBTC separates block building and verification across standard home broadband nodes.
+
+Architecture Overview
+
+EvoBTC separates transaction ordering from block verification so residential broadband nodes can participate without hardware bottlenecks.
+
+Workers run on standard computers to order transactions, execute state changes, and assemble proposed blocks. They post a dynamic security bond and earn 100 percent of user transaction fees.
+
+Validators post a dynamic capital bond to secure the network. Up to 1,000 validators are randomly selected for each epoch. For every two second slot, a random committee of 100 active validators re executes the proposed block and signs it.
+
+Diagram: PoP BV block lifecycle showing a block becomes final once two thirds of its committee sign.
+
+Finality requires no multi hour challenge window to confirm transactions. Once two thirds of the assigned committee signs a block, it becomes completely final. If a validator signs two conflicting blocks or approves an invalid state transition, their bond is slashed.
+
+Technical Specification (v0.3)
+
+PoP BV combines dynamically bonded, slashable Validators with VDF hardened random committees. It also utilizes two tier signature gossip and rapid two thirds finality. Values marked as proposed represent baseline parameters for upcoming testnet simulation.
+
+Network Roles and Accountability
+
+Worker
+Orders transactions, executes state transitions, and assembles new blocks. Earns 100 percent of user transaction fees and posts a dynamic bond scaled to recent fee volume.
+
+Validator
+Re executes proposed blocks and signs them when selected for a committee. Earns the block subsidy starting at 1 EvoBTC per block and posts the Dynamic Target Participation Bond.
+
+Full Node
+Verifies state roots, stores network history, and serves light clients. Earns no direct protocol rewards and requires no capital bond to operate.
+
+Bonds, Genesis Bootstrapping, and the Validator Set
+
+To prevent early whale capture, bootstrap deadlocks, and price volatility vulnerabilities, validator entry uses adaptive parameters.
+
+Pre Genesis Claim Window
+For 30 days prior to Block 0, Bitcoin holders submit signed BIP 322 claims to an open staging registry. This process populates an initial pool of bonded Validators before the first block is produced.
+
+Genesis Entity Cap
+During the first 10 epochs, no single entity or IP subnet may control more than 2 percent of active validator slots. This rule prevents early capture by large exchanges or major BTC holders.
+
+Dynamic Target Participation Bond
+Rather than a fixed token amount, the required Validator bond adjusts automatically every 5 epochs. It targets an active pool of 1,000 to 2,000 nodes, or roughly 0.02 percent of circulating supply per validator. At genesis, the initial bond starts at a lower threshold and scales up alongside circulating supply.
+
+Diminishing Weight
+Voting and selection weight scales linearly up to 3 times the minimum required bond. Any additional capital staked beyond that threshold yields diminishing returns.
+
+Active Set Rotation
+At most 1,000 Validators are active per epoch under proposed parameters. They are drawn completely at random using weighted selection.
+
+Unlock Period
+Exiting Validators must undergo a 14 day unbonding period before withdrawing funds. This ensures that late discovered equivocation or invalid execution can still be slashed.
+
+Participation Score
+This metric tracks the percentage of assigned committee slots signed on time during the preceding epoch. This score directly multiplies a Validator's future selection probability.
+
+Worker Accountability and Slashing
+
+To prevent low bond Workers from griefing high bond Validators, both roles are bound by strict rules. They operate under deterministic execution limits and mutual slashing conditions.
+
+Worker Dynamic Bond
+Workers must post a bond equal to at least 10 times the rolling 100 block average transaction fee reward.
+
+Deterministic Execution Bounds
+Blocks are strictly bounded by gas and state access limits. This guarantees re execution time never exceeds 250 milliseconds on baseline hardware with 8 GB RAM and a consumer SSD.
+
+Double Signing (Validator)
+Signing two conflicting blocks for the same slot results in 100 percent of the Validator's bond being slashed.
+
+Invalid Block Approval (Validator)
+Signing an invalid state transition results in 50 percent to 100 percent of the Validator's bond being slashed, based on severity.
+
+Invalid Block Proposal (Worker)
+Proposing a block that fails deterministic validity checks results in 100 percent of the Worker's bond being burned. A partial bounty is then paid directly to the backup leader.
+
+Missed Committee Duties (Validator)
+Repeatedly missing assigned duties steadily reduces the Validator's participation score. Continued absence results in removal from the active set without a full bond slash.
+
+Slashed Validator funds are split evenly between the party submitting the cryptographic proof and the protocol's common reserve.
+
+VDF Hardened Randomness and Selection
+
+To prevent last revealer seed manipulation while keeping randomness quantum safe, epoch seeds use a two step process. They combine hash based commit reveal with a sequential hash Verifiable Delay Function.
+
+Commit Phase
+During Epoch N minus 1, each active Validator publishes a commitment C_i equal to SHA3(s_i), where s_i is a local secret.
+
+Reveal Phase
+At the boundary of Epoch N, participating Validators reveal their secret s_i.
+
+Sequential Delay
+All revealed secrets are concatenated and passed through an iterative SHA 3 VDF requiring T sequential evaluations. This delay is calibrated to take roughly 30 seconds on high speed ASICs. Because no participant can compute the final seed before the reveal window closes, withholding a secret provides no predictable advantage.
+
+Schedule Epoch Pseudocode
+
+function scheduleEpoch(vdfSeed, activeSet):
+for each slot in epoch:
+leader equals weightedPick(SHA3(vdfSeed, slot, leader), activeSet)
+backups equals next 2 weighted picks to take over after timeout
+committee equals 100 weighted picks without replacement
+return schedule deterministically verifiable by any node
+
+weight(v) equals bondFactor(v.bond) multiplied by v.participationScore
